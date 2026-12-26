@@ -557,6 +557,7 @@
                 }, (error) => {
                     console.error('監聽設定失敗:', error);
                     updateSyncBadge('error', '同步異常');
+                    showToast(`設定同步失敗 (${error.code || '權限不足'})`);
                 });
 
                 // 監聽出勤紀錄變化
@@ -570,6 +571,7 @@
                 }, (error) => {
                     console.error('監聽紀錄失敗:', error);
                     updateSyncBadge('error', '同步異常');
+                    showToast(`紀錄同步失敗 (${error.code || '權限不足'})`);
                 });
             });
         }
