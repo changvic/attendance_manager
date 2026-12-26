@@ -768,14 +768,6 @@
                 document.getElementById('currentCycleRange').textContent = '--';
             }
 
-            // 統計特休已用時數 (只統計目前週期內的特休)
-            let usedAnnualHours = 0;
-            let totalCompEarned = 0;
-            let totalCompUsed = 0;
-            let totalOvertimePayHours = 0;
-
-            records.forEach(r => {
-                const recordDate = new Date(r.date + 'T00:00:00');
             // 統計特休已用時數 (只統計目前週期內的特休) 與總加班時數
             let usedAnnualHours = 0;
             let totalOvertimeHours = 0;
