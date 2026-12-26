@@ -433,7 +433,13 @@
                     showToast('Google 登入成功！');
                 } catch (e) {
                     console.error('Google 登入失敗:', e);
-                    showToast('登入失敗或已取消');
+                    if (e.code === 'auth/unauthorized-domain') {
+                        showToast('網域未授權！請到 Firebase 加入授權網域');
+                    } else if (e.code === 'auth/popup-blocked') {
+                        showToast('瀏覽器封鎖了登入彈窗，請允許彈出視窗');
+                    } else if (e.code !== 'auth/popup-closed-by-user') {
+                        showToast(`登入失敗 (${e.code || '未知錯誤'})`);
+                    }
                 }
             }
         };
