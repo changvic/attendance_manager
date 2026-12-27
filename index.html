@@ -202,8 +202,9 @@
                                 <label class="block text-xs font-medium text-gray-700 mb-1">假別</label>
                                 <select id="leaveType" required class="w-full rounded-lg border-gray-300 border px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
                                     <option value="特休">特休 (扣特休額度)</option>
-                                    <option value="病假">普通病假</option>
-                                    <option value="事假">事假</option>
+                                    <option value="病假">普通病假 (上限30天/年)</option>
+                                    <option value="事假">事假 (上限14天/年)</option>
+                                    <option value="育兒假">育兒假 (2027上路/曆年制)</option>
                                     <option value="公假">公假</option>
                                     <option value="其他">其他假別</option>
                                 </select>
@@ -275,6 +276,9 @@
                                 <option value="leave">僅看請假</option>
                                 <option value="overtime">僅看加班</option>
                                 <option value="特休">僅看特休</option>
+                                <option value="病假">僅看病假</option>
+                                <option value="事假">僅看事假</option>
+                                <option value="育兒假">僅看育兒假</option>
                             </select>
                             <button onclick="confirmClearAll()" class="text-xs text-red-500 hover:text-red-700 px-2 py-1.5 rounded-lg hover:bg-red-50 transition">
                                 清空紀錄
@@ -288,8 +292,8 @@
                             <thead>
                                 <tr class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider border-b border-gray-100">
                                     <th class="py-3 px-4 font-medium">日期</th>
-                                    <th class="py-3 px-4 font-medium">類別</th>
-                                    <th class="py-3 px-4 font-medium">時數 / 天數</th>
+                                    <th class="py-3 px-4 font-medium">項目 / 假別</th>
+                                    <th class="py-3 px-4 font-medium">時數</th>
                                     <th class="py-3 px-4 font-medium">備註</th>
                                     <th class="py-3 px-4 font-medium text-right">操作</th>
                                 </tr>
@@ -298,19 +302,47 @@
                                 <!-- JS 動態插入 -->
                             </tbody>
                         </table>
-                        
-                        <!-- 空狀態提示 -->
-                        <div id="emptyState" class="hidden py-16 text-center">
-                            <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gray-100 text-gray-400 mb-3">
-                                <i class="fa-regular fa-calendar-xmark text-2xl"></i>
-                            </div>
-                            <p class="text-gray-500 text-sm font-medium">目前尚無任何出勤紀錄</p>
-                            <p class="text-gray-400 text-xs mt-1">請從左側表單新增您的第一筆請假或加班紀錄</p>
+                        <div id="emptyState" class="py-12 text-center text-gray-400">
+                            <i class="fa-regular fa-folder-open text-3xl mb-2"></i>
+                            <p class="text-sm">目前尚無任何出勤紀錄</p>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- 底部：法定假別年度 Dashboard (曆年制) 與歷史年度統計 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-gray-900 flex items-center">
+                        <i class="fa-solid fa-chart-pie text-indigo-600 mr-2"></i>年度法定假別額度 Dashboard
+                    </h2>
+                    <p class="text-xs text-gray-500 mt-0.5">除了特休依到職日（週年制）計算外，病假、事假、育兒假等皆依「曆年制（1/1～12/31）」統計。</p>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <label for="dashboardYearSelect" class="text-xs font-medium text-gray-600">檢視年度：</label>
+                    <select id="dashboardYearSelect" onchange="renderAnnualDashboard()" class="rounded-lg border-gray-300 border px-3 py-1.5 text-sm font-medium text-gray-800 bg-gray-50 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <!-- JS 動態產生年度選項 -->
+                    </select>
+                </div>
+            </div>
+
+            <!-- 當選年度的法定假別剩餘額度卡片 -->
+            <div id="annualQuotaGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- JS 動態插入 -->
+            </div>
+
+            <!-- 過去年度統計小格 -->
+            <div id="pastYearsSection" class="pt-4 border-t border-gray-100 hidden">
+                <h3 class="text-sm font-bold text-gray-800 mb-3 flex items-center">
+                    <i class="fa-solid fa-clock-rotate-left text-gray-400 mr-2"></i>過去年度請假與加班統計
+                </h3>
+                <div id="pastYearsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    <!-- JS 動態插入 -->
+                </div>
+            </div>
+        </section>
     </main>
 
     <!-- 頁尾 -->
@@ -760,17 +792,23 @@
                 document.getElementById('tenureDisplay').textContent = info.tenureText;
                 document.getElementById('hireDateDisplay').textContent = settings.hireDate.replace(/-/g, '/');
                 document.getElementById('nextMilestoneBadge').textContent = info.nextMilestoneText;
-                document.getElementById('currentCycleRange').textContent = `${info.cycleStartStr} ~ ${info.cycleEndStr}`;
             } else {
                 document.getElementById('tenureDisplay').textContent = '--';
                 document.getElementById('hireDateDisplay').textContent = '未設定';
                 document.getElementById('nextMilestoneBadge').textContent = '--';
-                document.getElementById('currentCycleRange').textContent = '--';
             }
 
-            // 統計特休已用時數 (只統計目前週期內的特休) 與總加班時數
+            // 統計特休已用時數 (只統計目前週期內的特休) 與本月加班時數 (1號~月底)
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth(); // 0-11
+            const monthStart = new Date(currentYear, currentMonth, 1);
+            const monthEnd = new Date(currentYear, currentMonth + 1, 0); // 該月最後一天
+            const monthStartStr = `${currentMonth + 1}/1`;
+            const monthEndStr = `${currentMonth + 1}/${monthEnd.getDate()}`;
+
             let usedAnnualHours = 0;
-            let totalOvertimeHours = 0;
+            let monthlyOvertimeHours = 0;
 
             records.forEach(r => {
                 const recordDate = new Date(r.date + 'T00:00:00');
@@ -787,7 +825,10 @@
                         }
                     }
                 } else if (r.category === 'overtime') {
-                    totalOvertimeHours += h;
+                    // 僅計算當月完整月份區間 (1號 ~ 月底) 的加班時數
+                    if (recordDate.getFullYear() === currentYear && recordDate.getMonth() === currentMonth) {
+                        monthlyOvertimeHours += h;
+                    }
                 }
             });
 
@@ -797,28 +838,212 @@
             const usedAnnualDays = usedAnnualHours / hoursPerDay;
             const remainingAnnualHours = Math.max(0, totalAnnualHours - usedAnnualHours);
             const remainingAnnualDays = remainingAnnualHours / hoursPerDay;
+            // 更新本月加班時數卡片 (勞基法每月上限 46 小時)
+            const OVERTIME_LIMIT = 46;
+            const remainingOvertime = Math.max(0, OVERTIME_LIMIT - monthlyOvertimeHours);
+            const otPercent = Math.min(100, (monthlyOvertimeHours / OVERTIME_LIMIT) * 100);
 
-            document.getElementById('totalAnnualDays').textContent = formatNumber(totalAnnualDays);
-            document.getElementById('usedAnnualDays').textContent = formatNumber(usedAnnualDays);
-            document.getElementById('remainingAnnualDays').textContent = formatNumber(remainingAnnualDays);
-            document.getElementById('remainingAnnualHours').textContent = `(${formatNumber(remainingAnnualHours)} 小時)`;
+            document.getElementById('overtimeCardTitle').textContent = `${currentMonth + 1}月加班時數`;
+            document.getElementById('totalOvertimeHours').textContent = formatNumber(monthlyOvertimeHours);
+            document.getElementById('remainingOvertimeText').textContent = `(剩餘 ${formatNumber(remainingOvertime)} 小時)`;
+            document.getElementById('currentMonthRange').textContent = `${monthStartStr}~${monthEndStr}`;
 
-            const progressPercent = totalAnnualHours > 0 ? Math.min(100, (usedAnnualHours / totalAnnualHours) * 100) : 0;
-            const progressBar = document.getElementById('annualProgressBar');
-            progressBar.style.width = `${progressPercent}%`;
-            if (progressPercent >= 90) {
-                progressBar.className = 'bg-red-500 h-2 rounded-full transition-all duration-500';
-            } else if (progressPercent >= 70) {
-                progressBar.className = 'bg-amber-500 h-2 rounded-full transition-all duration-500';
+            const otBar = document.getElementById('overtimeProgressBar');
+            otBar.style.width = `${otPercent}%`;
+            if (otPercent >= 100) {
+                otBar.className = 'bg-red-500 h-2 rounded-full transition-all duration-500';
+            } else if (otPercent >= 80) {
+                otBar.className = 'bg-amber-500 h-2 rounded-full transition-all duration-500';
             } else {
-                progressBar.className = 'bg-emerald-500 h-2 rounded-full transition-all duration-500';
+                otBar.className = 'bg-purple-500 h-2 rounded-full transition-all duration-500';
             }
-
-            // 更新累計加班時數卡片
-            document.getElementById('totalOvertimeHours').textContent = formatNumber(totalOvertimeHours);
 
             // 更新明細列表
             renderRecords();
+
+            // 更新底部年度 Dashboard
+            renderAnnualDashboard();
+        }
+
+        // --- 年度法定假別 Dashboard (曆年制) 與歷史年度統計 ---
+        const ANNUAL_QUOTAS = [
+            { type: '病假', label: '普通病假', maxDays: 30, color: 'rose', icon: 'fa-notes-medical', desc: '半薪，未住院上限 30 日/年' },
+            { type: '事假', label: '事假', maxDays: 14, color: 'slate', icon: 'fa-user-clock', desc: '無薪，全年合計上限 14 日/年' },
+            { type: '育兒假', label: '育兒假', maxDays: 7, color: 'sky', icon: 'fa-baby-carriage', desc: '2027 新制追蹤 (暫定 7 日/年)' }
+        ];
+
+        function renderAnnualDashboard() {
+            const yearSelect = document.getElementById('dashboardYearSelect');
+            const quotaGrid = document.getElementById('annualQuotaGrid');
+            const pastSection = document.getElementById('pastYearsSection');
+            const pastGrid = document.getElementById('pastYearsGrid');
+            if (!yearSelect || !quotaGrid) return;
+
+            const currentYear = new Date().getFullYear();
+            const hoursPerDay = parseFloat(settings.hoursPerDay) || 8;
+
+            // 收集所有出現過的年份，並確保包含 2026、2027 與今年
+            const yearSet = new Set([currentYear, 2026, 2027]);
+            records.forEach(r => {
+                if (r.date) {
+                    const y = parseInt(r.date.substring(0, 4), 10);
+                    if (!isNaN(y)) yearSet.add(y);
+                }
+            });
+            const allYears = Array.from(yearSet).sort((a, b) => b - a);
+
+            // 保留目前選擇的年份（首次載入預設為今年）
+            const prevSelected = parseInt(yearSelect.value, 10);
+            const selectedYear = (!isNaN(prevSelected) && yearSet.has(prevSelected)) ? prevSelected : currentYear;
+
+            yearSelect.innerHTML = allYears.map(y =>
+                `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y} 年度</option>`
+            ).join('');
+
+            // 統計所選年度各假別時數與加班時數
+            const selectedStats = { '特休': 0, '病假': 0, '事假': 0, '育兒假': 0, '公假': 0, '其他': 0, '加班': 0 };
+            records.forEach(r => {
+                if (!r.date) return;
+                const y = parseInt(r.date.substring(0, 4), 10);
+                if (y !== selectedYear) return;
+                const h = parseFloat(r.hours) || 0;
+                if (r.category === 'overtime') {
+                    selectedStats['加班'] += h;
+                } else {
+                    const key = selectedStats.hasOwnProperty(r.type) ? r.type : '其他';
+                    selectedStats[key] += h;
+                }
+            });
+
+            // 產生法定假別剩餘額度卡片
+            const quotaCardsHtml = ANNUAL_QUOTAS.map(q => {
+                const maxHours = q.maxDays * hoursPerDay;
+                const usedHours = selectedStats[q.type] || 0;
+                const usedDays = usedHours / hoursPerDay;
+                const remainHours = Math.max(0, maxHours - usedHours);
+                const remainDays = remainHours / hoursPerDay;
+                const percent = maxHours > 0 ? Math.min(100, (usedHours / maxHours) * 100) : 0;
+
+                let barColor = 'bg-emerald-500';
+                if (percent >= 100) barColor = 'bg-red-500';
+                else if (percent >= 80) barColor = 'bg-amber-500';
+                else if (q.color === 'rose') barColor = 'bg-rose-500';
+                else if (q.color === 'sky') barColor = 'bg-sky-500';
+                else if (q.color === 'slate') barColor = 'bg-slate-600';
+
+                return `
+                    <div class="bg-gray-50 rounded-xl p-4 border border-gray-100 flex flex-col justify-between">
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <p class="text-xs font-semibold text-gray-700">${q.label}</p>
+                                <p class="text-[11px] text-gray-400 mt-0.5">${q.desc}</p>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-${q.color}-500">
+                                <i class="fa-solid ${q.icon} text-sm"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-baseline mt-1">
+                            <span class="text-xl font-bold text-gray-900">${formatNumber(remainDays)}</span>
+                            <span class="text-xs text-gray-500 ml-1">天剩餘</span>
+                            <span class="text-[11px] text-gray-400 ml-1.5">(${formatNumber(remainHours)} hr)</span>
+                        </div>
+                        <div class="mt-2.5">
+                            <div class="flex justify-between text-[11px] text-gray-500 mb-1">
+                                <span>已休 ${formatNumber(usedDays)} 天</span>
+                                <span>上限 ${q.maxDays} 天</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                                <div class="${barColor} h-1.5 rounded-full transition-all duration-500" style="width: ${percent}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 第 4 張卡：該年度公假 / 其他 / 加班小計
+            const otherLeaveHours = (selectedStats['公假'] || 0) + (selectedStats['其他'] || 0);
+            const summaryCardHtml = `
+                <div class="bg-indigo-50/60 rounded-xl p-4 border border-indigo-100 flex flex-col justify-between">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <p class="text-xs font-semibold text-indigo-900">${selectedYear} 年度其他統計</p>
+                            <p class="text-[11px] text-indigo-600/70 mt-0.5">無固定額度上限項目</p>
+                        </div>
+                        <div class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center text-indigo-500">
+                            <i class="fa-solid fa-layer-group text-sm"></i>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5 text-xs mt-1">
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">公假 / 其他假</span>
+                            <span class="font-semibold text-gray-800">${formatNumber(otherLeaveHours)} hr</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-600">年度已休特休</span>
+                            <span class="font-semibold text-emerald-700">${formatNumber(selectedStats['特休'])} hr</span>
+                        </div>
+                        <div class="flex justify-between border-t border-indigo-100 pt-1.5">
+                            <span class="text-gray-600">年度累計加班</span>
+                            <span class="font-semibold text-purple-700">${formatNumber(selectedStats['加班'])} hr</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            quotaGrid.innerHTML = quotaCardsHtml + summaryCardHtml;
+
+            // 統計「過去的年度 (小於所選年度且有數據)」
+            const pastStatsByYear = {};
+            records.forEach(r => {
+                if (!r.date) return;
+                const y = parseInt(r.date.substring(0, 4), 10);
+                if (isNaN(y) || y >= selectedYear) return;
+                if (!pastStatsByYear[y]) {
+                    pastStatsByYear[y] = { totalLeave: 0, totalOvertime: 0, byType: {} };
+                }
+                const h = parseFloat(r.hours) || 0;
+                if (r.category === 'overtime') {
+                    pastStatsByYear[y].totalOvertime += h;
+                } else {
+                    pastStatsByYear[y].totalLeave += h;
+                    pastStatsByYear[y].byType[r.type] = (pastStatsByYear[y].byType[r.type] || 0) + h;
+                }
+            });
+
+            const pastYears = Object.keys(pastStatsByYear).map(Number).sort((a, b) => b - a);
+            if (pastYears.length === 0) {
+                pastSection.classList.add('hidden');
+                pastGrid.innerHTML = '';
+            } else {
+                pastSection.classList.remove('hidden');
+                pastGrid.innerHTML = pastYears.map(y => {
+                    const data = pastStatsByYear[y];
+                    const typeBadges = Object.entries(data.byType).map(([type, hrs]) =>
+                        `<div class="flex justify-between text-xs py-0.5">
+                            <span class="text-gray-500">${escapeHtml(type)}</span>
+                            <span class="font-medium text-gray-700">${formatNumber(hrs)} hr</span>
+                        </div>`
+                    ).join('');
+
+                    return `
+                        <div class="bg-gray-50 rounded-xl p-4 border border-gray-200/70 hover:border-indigo-200 transition">
+                            <div class="flex items-center justify-between border-b border-gray-200 pb-2 mb-2">
+                                <span class="text-sm font-bold text-gray-900">${y} 年度</span>
+                                <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-gray-600 border border-gray-200">
+                                    總請假 ${formatNumber(data.totalLeave)} hr
+                                </span>
+                            </div>
+                            <div class="space-y-0.5">
+                                ${typeBadges || '<p class="text-xs text-gray-400">無請假紀錄</p>'}
+                                <div class="flex justify-between text-xs pt-1.5 mt-1.5 border-t border-gray-200/70">
+                                    <span class="text-purple-600 font-medium">累計加班</span>
+                                    <span class="font-bold text-purple-700">${formatNumber(data.totalOvertime)} hr</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
         }
 
         function formatNumber(num) {
@@ -855,6 +1080,7 @@
                 if (r.type === '特休') badgeColor = 'bg-emerald-100 text-emerald-700';
                 else if (r.type === '病假') badgeColor = 'bg-rose-100 text-rose-700';
                 else if (r.type === '事假') badgeColor = 'bg-slate-100 text-slate-700';
+                else if (r.type === '育兒假') badgeColor = 'bg-sky-100 text-sky-700';
                 else if (!isLeave) badgeColor = 'bg-purple-100 text-purple-700';
 
                 const daysEquiv = formatNumber(r.hours / hoursPerDay);
