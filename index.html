@@ -154,22 +154,29 @@
                 </div>
             </div>
 
-            <!-- 卡片 3: 累計加班時數 -->
+            <!-- 卡片 3: 本月加班時數 (勞基法每月上限 46 小時) -->
             <div class="bg-white rounded-2xl shadow-sm p-5 border border-gray-100 hover:shadow-md transition">
                 <div class="flex justify-between items-start">
                     <div>
-                        <p class="text-xs font-medium text-gray-500 uppercase tracking-wider">累計加班時數</p>
+                        <p id="overtimeCardTitle" class="text-xs font-medium text-gray-500 uppercase tracking-wider">本月加班時數</p>
                         <div class="flex items-baseline mt-1">
                             <h2 id="totalOvertimeHours" class="text-2xl font-bold text-purple-600">0</h2>
                             <span class="ml-1 text-sm text-gray-500">小時</span>
+                            <span id="remainingOvertimeText" class="ml-1.5 text-xs text-gray-400">(剩餘 46 小時)</span>
                         </div>
                     </div>
                     <div class="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
                         <i class="fa-solid fa-business-time text-lg"></i>
                     </div>
                 </div>
-                <div class="mt-4 pt-3 border-t border-gray-50 flex items-center justify-between text-xs text-gray-500">
-                    <span>本期區間：<span id="currentCycleRange" class="font-medium text-gray-700">--</span></span>
+                <div class="mt-3">
+                    <div class="flex justify-between text-xs text-gray-500 mb-1">
+                        <span>區間 <strong id="currentMonthRange" class="text-gray-700">--</strong></span>
+                        <span>上限 <strong class="text-gray-700">46</strong> 小時</span>
+                    </div>
+                    <div class="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                        <div id="overtimeProgressBar" class="bg-purple-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -401,22 +408,6 @@
         import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // 【重要】上架到 GitHub / Vercel / Cloudflare Pages 前，
-        // 請到 Firebase Console (https://console.firebase.google.com/) 建立免費專案，
-        // 啟用 Authentication (Google 登入) 與 Firestore Database，
-        // 並將您的專案設定貼到下方 firebaseConfig 取代範例文字。
-        //
-        // 建議的 Firestore 安全規則 (限制只有您自己的 Email 能讀寫)：
-        // rules_version = '2';
-        // service cloud.firestore {
-        //   match /databases/{database}/documents {
-        //     match /users/{userId}/{document=**} {
-        //       allow read, write: if request.auth != null
-        //         && request.auth.uid == userId
-        //         && request.auth.token.email == "您的信箱@gmail.com";
-        //     }
-        //   }
-        // }
         const externalFirebaseConfig = {
             apiKey: "AIzaSyDk4aNFYfT8xyiYkukwaFnCAl5Tj-HaEhk",
             authDomain: "attendancemanager-de4ff.firebaseapp.com",
@@ -426,7 +417,6 @@
             appId: "1:934927857689:web:2c7f94721c7e520b9fd288"
         };
 
-        // 自動判斷是在外部網站執行或編輯器環境
         const firebaseConfig = (typeof __firebase_config !== 'undefined')
             ? JSON.parse(__firebase_config)
             : externalFirebaseConfig;
@@ -445,7 +435,6 @@
         let unsubscribeSettings = null;
         let unsubscribeRecords = null;
 
-        // 暴露給全域 HTML 事件使用的登入/登出方法
         window.handleAuthAction = async () => {
             if (isPlaceholderConfig) {
                 showToast('請先在程式碼中填入您的 Firebase 設定值');
@@ -476,7 +465,6 @@
             }
         };
 
-        // 暴露給全域 HTML 事件使用的雲端方法
         window.cloudSync = {
             saveSettings: async (newSettings) => {
                 if (!currentUser || isPlaceholderConfig) return;
@@ -578,7 +566,6 @@
                 if (uidEl) uidEl.textContent = `已登入：${user.email || user.uid}`;
                 updateSyncBadge('connected', '雲端已同步');
 
-                // 監聽個人設定變化
                 const settingsDocRef = doc(db, 'users', user.uid, 'settings', 'profile');
                 unsubscribeSettings = onSnapshot(settingsDocRef, (snapshot) => {
                     if (snapshot.exists()) {
@@ -592,7 +579,6 @@
                     showToast(`設定同步失敗 (${error.code || '權限不足'})`);
                 });
 
-                // 監聽出勤紀錄變化
                 const recordsColRef = collection(db, 'users', user.uid, 'records');
                 unsubscribeRecords = onSnapshot(recordsColRef, (snapshot) => {
                     const cloudRecords = [];
@@ -612,7 +598,6 @@
     </script>
 
     <script>
-        // --- 狀態與資料 ---
         let settings = {
             hireDate: '',
             hoursPerDay: 8
@@ -621,7 +606,6 @@
         let records = [];
         let pendingConfirmCallback = null;
 
-        // 供雲端監聽回呼更新畫面
         window.applySettingsFromCloud = function(newSettings) {
             settings = { ...settings, ...newSettings };
             updateUI();
@@ -632,7 +616,6 @@
             updateUI();
         };
 
-        // 台灣勞基法第 38 條特休對照資料
         const LAW_TIERS = [
             { label: '未滿 6 個月', minMonths: 0, maxMonths: 6, days: 0 },
             { label: '6 個月以上未滿 1 年', minMonths: 6, maxMonths: 12, days: 3 },
@@ -643,17 +626,13 @@
             { label: '10 年以上 (每滿1年加1日，上限30日)', minMonths: 120, maxMonths: 9999, days: '16~30' }
         ];
 
-        // --- 初始化 ---
         window.onload = function() {
-            // 設定表單預設日期為今天
             const todayStr = new Date().toISOString().split('T')[0];
             document.getElementById('leaveDate').value = todayStr;
             document.getElementById('overtimeDate').value = todayStr;
-
             updateUI();
         };
 
-        // --- 台灣勞基法特休計算核心邏輯 (週年制) ---
         function calculateAnnualLeaveInfo(hireDateStr) {
             if (!hireDateStr) return null;
 
@@ -672,7 +651,6 @@
                 };
             }
 
-            // 計算完整的年、月、日差距
             let years = today.getFullYear() - hireDate.getFullYear();
             let months = today.getMonth() - hireDate.getMonth();
             let days = today.getDate() - hireDate.getDate();
@@ -707,7 +685,6 @@
                 cycleEnd = addYears(hireDate, 1);
                 nextMilestoneDate = cycleEnd;
             } else {
-                // 滿 1 年以上
                 cycleStart = addYears(hireDate, years);
                 cycleEnd = addYears(hireDate, years + 1);
                 nextMilestoneDate = cycleEnd;
@@ -725,22 +702,18 @@
                     totalDays = 15;
                     activeTierIndex = 5;
                 } else {
-                    // 滿 10 年以上：10年給16日，之後每年加1日，上限30日
                     totalDays = Math.min(30, 15 + (years - 9));
                     activeTierIndex = 6;
                 }
             }
 
-            // 計算距離下次特休發放天數
             const diffTime = nextMilestoneDate.getTime() - today.getTime();
             const daysToNext = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-            // 格式化年資文字
             let tenureText = '';
             if (years > 0) tenureText += `${years} 年 `;
             if (months > 0 || years === 0) tenureText += `${months} 個月`;
 
-            // 週期結束日為隔年前一天
             const displayCycleEnd = new Date(cycleEnd);
             displayCycleEnd.setDate(displayCycleEnd.getDate() - 1);
 
@@ -775,7 +748,6 @@
             return `${y}/${m}/${d}`;
         }
 
-        // --- UI 更新 ---
         function updateUI() {
             const onboardingBanner = document.getElementById('onboardingBanner');
             if (!settings.hireDate) {
@@ -784,7 +756,6 @@
                 onboardingBanner.classList.add('hidden');
             }
 
-            // 計算特休資訊
             const info = calculateAnnualLeaveInfo(settings.hireDate);
             const hoursPerDay = parseFloat(settings.hoursPerDay) || 8;
 
@@ -798,12 +769,10 @@
                 document.getElementById('nextMilestoneBadge').textContent = '--';
             }
 
-            // 統計特休已用時數 (只統計目前週期內的特休) 與本月加班時數 (1號~月底)
             const now = new Date();
             const currentYear = now.getFullYear();
-            const currentMonth = now.getMonth(); // 0-11
-            const monthStart = new Date(currentYear, currentMonth, 1);
-            const monthEnd = new Date(currentYear, currentMonth + 1, 0); // 該月最後一天
+            const currentMonth = now.getMonth();
+            const monthEnd = new Date(currentYear, currentMonth + 1, 0);
             const monthStartStr = `${currentMonth + 1}/1`;
             const monthEndStr = `${currentMonth + 1}/${monthEnd.getDate()}`;
 
@@ -825,7 +794,6 @@
                         }
                     }
                 } else if (r.category === 'overtime') {
-                    // 僅計算當月完整月份區間 (1號 ~ 月底) 的加班時數
                     if (recordDate.getFullYear() === currentYear && recordDate.getMonth() === currentMonth) {
                         monthlyOvertimeHours += h;
                     }
@@ -838,6 +806,14 @@
             const usedAnnualDays = usedAnnualHours / hoursPerDay;
             const remainingAnnualHours = Math.max(0, totalAnnualHours - usedAnnualHours);
             const remainingAnnualDays = remainingAnnualHours / hoursPerDay;
+            const annualPercent = totalAnnualHours > 0 ? Math.min(100, (usedAnnualHours / totalAnnualHours) * 100) : 0;
+
+            document.getElementById('remainingAnnualDays').textContent = formatNumber(remainingAnnualDays);
+            document.getElementById('remainingAnnualHours').textContent = `(${formatNumber(remainingAnnualHours)} 小時)`;
+            document.getElementById('usedAnnualDays').textContent = formatNumber(usedAnnualDays);
+            document.getElementById('totalAnnualDays').textContent = formatNumber(totalAnnualDays);
+            document.getElementById('annualProgressBar').style.width = `${annualPercent}%`;
+
             // 更新本月加班時數卡片 (勞基法每月上限 46 小時)
             const OVERTIME_LIMIT = 46;
             const remainingOvertime = Math.max(0, OVERTIME_LIMIT - monthlyOvertimeHours);
@@ -858,14 +834,10 @@
                 otBar.className = 'bg-purple-500 h-2 rounded-full transition-all duration-500';
             }
 
-            // 更新明細列表
             renderRecords();
-
-            // 更新底部年度 Dashboard
             renderAnnualDashboard();
         }
 
-        // --- 年度法定假別 Dashboard (曆年制) 與歷史年度統計 ---
         const ANNUAL_QUOTAS = [
             { type: '病假', label: '普通病假', maxDays: 30, color: 'rose', icon: 'fa-notes-medical', desc: '半薪，未住院上限 30 日/年' },
             { type: '事假', label: '事假', maxDays: 14, color: 'slate', icon: 'fa-user-clock', desc: '無薪，全年合計上限 14 日/年' },
@@ -882,7 +854,6 @@
             const currentYear = new Date().getFullYear();
             const hoursPerDay = parseFloat(settings.hoursPerDay) || 8;
 
-            // 收集所有出現過的年份，並確保包含 2026、2027 與今年
             const yearSet = new Set([currentYear, 2026, 2027]);
             records.forEach(r => {
                 if (r.date) {
@@ -892,7 +863,6 @@
             });
             const allYears = Array.from(yearSet).sort((a, b) => b - a);
 
-            // 保留目前選擇的年份（首次載入預設為今年）
             const prevSelected = parseInt(yearSelect.value, 10);
             const selectedYear = (!isNaN(prevSelected) && yearSet.has(prevSelected)) ? prevSelected : currentYear;
 
@@ -900,7 +870,6 @@
                 `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y} 年度</option>`
             ).join('');
 
-            // 統計所選年度各假別時數與加班時數
             const selectedStats = { '特休': 0, '病假': 0, '事假': 0, '育兒假': 0, '公假': 0, '其他': 0, '加班': 0 };
             records.forEach(r => {
                 if (!r.date) return;
@@ -915,7 +884,6 @@
                 }
             });
 
-            // 產生法定假別剩餘額度卡片
             const quotaCardsHtml = ANNUAL_QUOTAS.map(q => {
                 const maxHours = q.maxDays * hoursPerDay;
                 const usedHours = selectedStats[q.type] || 0;
@@ -960,7 +928,6 @@
                 `;
             }).join('');
 
-            // 第 4 張卡：該年度公假 / 其他 / 加班小計
             const otherLeaveHours = (selectedStats['公假'] || 0) + (selectedStats['其他'] || 0);
             const summaryCardHtml = `
                 <div class="bg-indigo-50/60 rounded-xl p-4 border border-indigo-100 flex flex-col justify-between">
@@ -992,7 +959,6 @@
 
             quotaGrid.innerHTML = quotaCardsHtml + summaryCardHtml;
 
-            // 統計「過去的年度 (小於所選年度且有數據)」
             const pastStatsByYear = {};
             records.forEach(r => {
                 if (!r.date) return;
@@ -1062,7 +1028,6 @@
                 return r.type === filter;
             });
 
-            // 依日期新到舊排序
             filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
 
             if (filtered.length === 0) {
@@ -1116,7 +1081,6 @@
             return div.innerHTML;
         }
 
-        // --- 表單操作 ---
         function switchFormTab(tab) {
             const leaveBtn = document.getElementById('tabLeaveBtn');
             const overtimeBtn = document.getElementById('tabOvertimeBtn');
@@ -1189,7 +1153,6 @@
             showToast(`已新增 ${date} 加班 ${hours} 小時`);
         }
 
-        // --- 設定 Modal ---
         function openSettingsModal() {
             document.getElementById('settingHireDate').value = settings.hireDate || '';
             document.getElementById('settingWorkHours').value = settings.hoursPerDay || 8;
@@ -1214,7 +1177,6 @@
             showToast('設定已儲存並同步至雲端，特休額度已重新計算！');
         }
 
-        // --- 刪除與確認 Modal ---
         function confirmDeleteRecord(id) {
             document.getElementById('confirmTitle').textContent = '確定要刪除此筆紀錄？';
             document.getElementById('confirmMessage').textContent = '刪除後將自動重新計算您的特休餘額與加班時數。';
@@ -1260,13 +1222,11 @@
             closeConfirmModal();
         });
 
-        // --- 匯出 CSV ---
         function exportToCSV() {
             if (records.length === 0) {
                 showToast('目前沒有紀錄可匯出');
                 return;
             }
-            // 加入 BOM 以避免 Excel 開啟中文亂碼
             let csvContent = '\uFEFF日期,項目,類別,時數,備註\n';
             const sorted = [...records].sort((a, b) => new Date(b.date) - new Date(a.date));
             sorted.forEach(r => {
@@ -1287,7 +1247,6 @@
             showToast('CSV 檔案已匯出');
         }
 
-        // --- Toast 提示 ---
         let toastTimer = null;
         function showToast(message) {
             const toast = document.getElementById('toast');
